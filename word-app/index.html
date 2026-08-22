@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>拾词 · 背单词背句子</title>
+  <meta name="description" content="本地优先的背单词 / 背句子 PWA，支持间隔重复复习">
+  <meta name="theme-color" content="#f6f4ef">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 侧边栏：单词本列表 -->
+    <aside id="sidebar">
+      <div class="side-head">
+      <div class="logo">
+        <img src="icon.svg" alt="" class="logo-img">
+        <div class="logo-text">
+          <span class="logo-name">拾词</span>
+          <span class="logo-sub">背单词 · 背句子</span>
+        </div>
+      </div>
+    </div>
+    <div class="books-label">单词本</div>
+    <div class="books" id="bookList"></div>
+    <button class="add-book" id="addBookBtn">＋ 新建单词本</button>
+    <div class="side-foot">
+      <button class="foot-btn" id="btnSettings">⚙ 设置</button>
+      <button class="foot-btn" id="btnBackup">⇅ 备份</button>
+    </div>
+    </aside>
+    <div id="sideMask" hidden></div>
+
+    <!-- 主区域 -->
+    <main id="main">
+      <!-- 欢迎空状态 -->
+      <section id="emptyView" hidden>
+        <div class="empty-welcome">
+          <div class="welcome-mark">词</div>
+          <h1>欢迎来到拾词</h1>
+          <p>创建你的第一个单词本，开始积累与复习。<br>所有数据只保存在本设备浏览器中。</p>
+          <button class="btn primary big" id="welcomeAddBook">创建第一个单词本</button>
+        </div>
+      </section>
+
+      <!-- 单词本详情 -->
+      <section id="bookView" hidden>
+        <header class="book-head">
+          <button class="icon-btn menu-btn" id="menuBtn" title="单词本列表">☰</button>
+          <div class="book-title-wrap">
+            <h1 id="bookTitle">单词本</h1>
+            <span class="book-count" id="bookCount">0 个词条</span>
+          </div>
+          <div class="book-actions">
+            <button class="btn ghost" id="btnRename">重命名</button>
+            <button class="btn ghost danger-text" id="btnDeleteBook">删除本</button>
+          </div>
+        </header>
+
+        <div class="stats-row" id="statsRow"></div>
+
+        <div class="study-cta card-panel">
+          <div class="cta-left">
+            <div class="cta-title" id="ctaTitle">准备就绪</div>
+            <div class="cta-sub" id="ctaSub">到期复习与新词将一起出现</div>
+          </div>
+          <div class="cta-right">
+            <div class="direction-toggle" role="radiogroup" aria-label="学习方向">
+              <label><input type="radio" name="direction" value="en2zh" checked><span>英文背中文</span></label>
+              <label><input type="radio" name="direction" value="zh2en"><span>中文背英文</span></label>
+            </div>
+            <button class="btn primary big" id="btnStudy">开始学习</button>
+          </div>
+        </div>
+
+        <div class="entries card-panel">
+          <div class="entries-head">
+            <div class="tabs" id="entryTabs">
+              <button class="tab active" data-tab="all">全部</button>
+              <button class="tab" data-tab="due">待复习</button>
+              <button class="tab" data-tab="mastered">已掌握</button>
+            </div>
+            <div class="entries-tools">
+              <input type="search" id="entrySearch" class="search-input" placeholder="搜索词条…">
+              <button class="btn ghost" id="btnAdd">＋ 添加词条</button>
+              <button class="btn ghost" id="btnImport">批量导入</button>
+            </div>
+          </div>
+          <div class="entries-list" id="entriesList"></div>
+        </div>
+      </section>
+
+      <!-- 学习界面 -->
+      <section id="studyView" hidden>
+        <header class="study-top">
+          <button class="icon-btn" id="exitStudy">← 退出</button>
+          <div class="study-progress" id="studyProgress">0 / 0</div>
+          <button class="icon-btn" id="undoBtn" disabled>撤销</button>
+        </header>
+
+        <div class="study-stage">
+          <div class="study-card" id="studyCard">
+            <div class="card-status" id="cardStatus"></div>
+            <div class="card-main" id="cardMain">
+              <div class="card-text" id="cardText"></div>
+              <button class="speak-btn" id="speakBtn" title="朗读发音" aria-label="朗读发音">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+                </svg>
+              </button>
+            </div>
+            <div class="card-back" id="cardBack" hidden>
+              <div class="card-phonetic" id="cardPhonetic"></div>
+              <div class="card-answer" id="cardAnswer"></div>
+              <div class="card-note" id="cardNote"></div>
+            </div>
+            <div class="card-hint" id="cardHint">点击卡片或按 空格键 翻开</div>
+          </div>
+        </div>
+
+        <div class="judge-row" id="judgeRow">
+          <button class="judge-btn fail" id="btnFail">Fail<span class="kbd">←</span></button>
+          <button class="judge-btn pass" id="btnPass">Pass<span class="kbd">→</span></button>
+        </div>
+        <div class="kbd-tips">空格 翻卡 · ← Fail · → Pass · Ctrl+Z 撤销</div>
+      </section>
+    </main>
+  </div>
+
+  <div id="modalRoot" hidden></div>
+  <div id="toastRoot"></div>
+
+  <script src="js/app.js" type="module"></script>
+</body>
+</html>
