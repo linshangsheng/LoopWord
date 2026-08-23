@@ -427,8 +427,6 @@ function renderCard(entry) {
   // 恢复 judge 按钮与提示
   $('#judgeRow').style.display = '';
   $('.kbd-tips').style.display = '';
-
-  if (state.settings.autoSpeak && en2zh && !s.revealed) speak(entry.term);
 }
 
 function revealCard() {
@@ -437,8 +435,8 @@ function revealCard() {
   if (!s || s.revealed || !entry) return;
   s.revealed = true;
   renderCard(entry);
-  // 中文背英文模式：翻开后朗读英文
-  if (state.settings.autoSpeak && s.direction === 'zh2en') speak(entry.term);
+  // 自动朗读：翻开后读英文一次（不读中文），重复听需手动点喇叭
+  if (state.settings.autoSpeak) speak(entry.term);
 }
 
 async function judgeCurrent(pass) {
@@ -830,8 +828,8 @@ function openSettingsModal() {
       </div>
       <div class="setting-row">
         <div>
-          <div class="sr-label">自动朗读</div>
-          <div class="sr-sub">展示卡片时自动朗读英文（使用浏览器发音）</div>
+          <div class="sr-label">翻卡后自动发音</div>
+          <div class="sr-sub">翻开卡片时自动朗读一次英文，再听需点喇叭</div>
         </div>
         <label class="switch">
           <input type="checkbox" id="mAutoSpeak" ${s.autoSpeak ? 'checked' : ''}>
