@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=8">
 </head>
 <body>
   <div id="app">
@@ -32,6 +32,7 @@
     <div class="side-foot">
       <button class="foot-btn" id="btnSettings">⚙ 设置</button>
       <button class="foot-btn" id="btnBackup">⇅ 备份</button>
+      <div class="ver-badge">v8</div>
     </div>
     </aside>
     <div id="sideMask" hidden></div>
@@ -117,6 +118,7 @@
             <div class="card-back" id="cardBack" hidden>
               <div class="card-phonetic" id="cardPhonetic"></div>
               <div class="card-answer" id="cardAnswer"></div>
+              <div class="card-example" id="cardExample"></div>
               <div class="card-note" id="cardNote"></div>
             </div>
             <div class="card-hint" id="cardHint">点击卡片或按 空格键 翻开</div>
@@ -135,6 +137,6 @@
   <div id="modalRoot" hidden></div>
   <div id="toastRoot"></div>
 
-  <script src="js/app.js" type="module"></script>
+  <script src="js/app.js?v=8" type="module"></script>
 </body>
 </html>

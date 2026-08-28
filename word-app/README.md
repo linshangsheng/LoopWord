@@ -57,10 +57,10 @@ python -m http.server 8123 --bind 127.0.0.1
 
 | 格式 | 要求 |
 |---|---|
-| txt | 每行一条：`单词[Tab]中文`，可扩展两列：`单词[Tab]中文[Tab]音标[Tab]备注` |
+| txt | 每行一条：`单词[Tab]中文`，可扩展四列：`单词[Tab]中文[Tab]音标[Tab]备注[Tab]例句` |
 | csv | 第 1 列单词、第 2 列中文（可含表头，支持引号转义） |
 | xlsx | 首个工作表，列结构同 csv（首次使用需联网加载解析库） |
-| json | 对象数组：`[{"word":"apple","meaning":"苹果","phonetic":"","note":""}]`，字段名兼容 term/word/en、meaning/chinese/zh 等多种写法 |
+| json | 对象数组：`[{"word":"apple","meaning":"苹果","phonetic":"","example":"an apple a day","note":""}]`，字段名兼容 term/word/en、meaning/chinese/zh、example/sentence/例句 等多种写法 |
 
 ## 项目结构
 

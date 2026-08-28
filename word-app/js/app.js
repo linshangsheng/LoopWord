@@ -312,8 +312,12 @@ function openEntryModal(entry = null) {
         <input class="form-input" id="fPhonetic" value="${esc(entry?.phonetic || '')}" placeholder="例如：/rɪˈzɪliənt/">
       </div>
       <div class="form-row">
+        <label>例句 <span class="opt">选填</span></label>
+        <input class="form-input" id="fExample" value="${esc(entry?.example || '')}" placeholder="例如：She is remarkably resilient under pressure.">
+      </div>
+      <div class="form-row">
         <label>备注 <span class="opt">选填</span></label>
-        <textarea class="form-textarea" id="fNote" placeholder="例句、易混淆点…">${esc(entry?.note || '')}</textarea>
+        <textarea class="form-textarea" id="fNote" placeholder="易混淆点、用法提示…">${esc(entry?.note || '')}</textarea>
       </div>
     `,
     okText: isEdit ? '保存' : '添加',
@@ -321,14 +325,15 @@ function openEntryModal(entry = null) {
       const term = root.querySelector('#fTerm').value.trim();
       const meaning = root.querySelector('#fMeaning').value.trim();
       const phonetic = root.querySelector('#fPhonetic').value.trim();
+      const example = root.querySelector('#fExample').value.trim();
       const note = root.querySelector('#fNote').value.trim();
       if (!term || !meaning) { toast('单词与中文释义均为必填', 'err'); return false; }
       if (isEdit) {
-        Object.assign(entry, { term, meaning, phonetic, note });
+        Object.assign(entry, { term, meaning, phonetic, example, note });
         await db.put(db.STORES.ENTRIES, entry);
         toast('已保存');
       } else {
-        const e = srs.newEntry(state.currentBookId, { term, meaning, phonetic, note });
+        const e = srs.newEntry(state.currentBookId, { term, meaning, phonetic, example, note });
         await db.put(db.STORES.ENTRIES, e);
         toast('已添加');
       }
@@ -416,6 +421,8 @@ function renderCard(entry) {
     $('#cardPhonetic').textContent = !en2zh ? (entry.phonetic || '') : '';
     $('#cardPhonetic').hidden = !!en2zh;
     $('#cardAnswer').textContent = en2zh ? entry.meaning : entry.term;
+    $('#cardExample').textContent = entry.example || '';
+    $('#cardExample').hidden = !entry.example;
     $('#cardNote').textContent = entry.note || '';
     $('#cardNote').hidden = !entry.note;
   }
@@ -577,9 +584,9 @@ function openImportModal() {
       <input type="file" id="importFile" accept=".txt,.csv,.xlsx,.xls,.json" hidden>
       <div class="format-help">
         <b>格式说明</b><br>
-        · txt：每行一条，<code>单词[Tab]中文</code>（可扩展 音标、备注 两列）<br>
+        · txt：每行一条，<code>单词[Tab]中文</code>（可扩展 音标、备注、例句 列）<br>
         · csv / xlsx：两列以上，第 1 列单词、第 2 列中文（可含表头）<br>
-        · json：对象数组，字段如 <code>{"word":"...","meaning":"..."}</code>（支持 phonetic / note）
+        · json：对象数组，字段如 <code>{"word":"...","meaning":"..."}</code>（支持 phonetic / example / note）
       </div>
       <div id="importPreviewBox"></div>
     `,
@@ -591,7 +598,7 @@ function openImportModal() {
       if (!okRows.length) return false;
       const today = todayNum();
       const entries = okRows.map((r) => srs.newEntry(state.currentBookId, {
-        term: r.term, meaning: r.meaning, phonetic: r.phonetic, note: r.note,
+        term: r.term, meaning: r.meaning, phonetic: r.phonetic, example: r.example, note: r.note,
       }, today));
       await db.bulkPut(db.STORES.ENTRIES, entries);
       await refreshEntries();
@@ -776,6 +783,7 @@ async function restoreBackup(file) {
         term: String(e.term),
         meaning: String(e.meaning),
         phonetic: String(e.phonetic || ''),
+        example: String(e.example || ''),
         note: String(e.note || ''),
         status: ['new', 'pool', 'plan', 'cooldown', 'mastered'].includes(e.status) ? e.status : 'new',
         streak: Number(e.streak) || 0,

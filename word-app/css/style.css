@@ -99,6 +99,15 @@ input, select, textarea {
   margin-top: 10px;
   border-top: 1px solid var(--line);
 }
+.ver-badge {
+  position: absolute;
+  right: 14px;
+  bottom: 10px;
+  font-size: 10px;
+  color: var(--ink-3);
+  opacity: .55;
+  user-select: none;
+}
 .foot-btn {
   flex: 1;
   padding: 9px 10px;
@@ -441,6 +450,12 @@ input, select, textarea {
 .card-phonetic { font-size: 15px; color: var(--ink-3); font-family: Georgia, serif; margin-bottom: 6px; }
 .card-answer { font-size: 21px; font-weight: 600; line-height: 1.5; word-break: break-word; }
 .card-note { font-size: 13px; color: var(--ink-2); margin-top: 10px; background: var(--panel-2); border-radius: 10px; padding: 8px 14px; display: inline-block; max-width: 100%; }
+
+.card-example {
+  font-size: 14px; color: var(--ink); margin-top: 14px; padding: 0 24px;
+  font-style: italic; line-height: 1.65; max-width: 100%;
+}
+.card-example::before { content: '例'; display: inline-block; font-style: normal; font-size: 11px; color: var(--ink-3); border: 1px solid var(--line); border-radius: 6px; padding: 0 6px; margin-right: 8px; vertical-align: 1px; }
 
 .card-hint { text-align: center; font-size: 12px; color: var(--ink-3); margin-top: 16px; transition: opacity .2s; }
 

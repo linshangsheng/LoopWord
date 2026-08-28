@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>清除缓存 · 拾词</title>
+<style>
+  body { font-family: "Microsoft YaHei", sans-serif; background: #f6f4ef; color: #232019;
+         display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
+  .box { text-align: center; padding: 40px 50px; background: #fffdf9; border-radius: 20px;
+         box-shadow: 0 8px 30px -14px rgba(35,32,25,.2); }
+  h1 { font-size: 20px; margin: 0 0 10px; }
+  p { color: #6b6459; font-size: 14px; margin: 0 0 24px; }
+  button { background: #2f6f5e; color: #fff; border: none; border-radius: 12px;
+           padding: 12px 36px; font-size: 15px; cursor: pointer; }
+  button:hover { background: #25604f; }
+  #done { display: none; color: #2f6f5e; font-size: 15px; margin-top: 16px; }
+</style>
+</head>
+<body>
+  <div class="box">
+    <h1>清除拾词的浏览器缓存</h1>
+    <p>清除后自动返回首页，即可加载最新版本（含例句功能）</p>
+    <button id="btn">一键清除并刷新</button>
+    <div id="done">✓ 缓存已清除，正在返回首页…</div>
+  </div>
+<script>
+  document.getElementById('btn').addEventListener('click', async () => {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map(r => r.unregister()));
+      const keys = await caches.keys();
+      await Promise.all(keys.map(k => caches.delete(k)));
+    } catch (e) { /* 忽略 */ }
+    document.getElementById('done').style.display = 'block';
+    setTimeout(() => location.replace('/?fresh=' + Date.now()), 800);
+  });
+</script>
+</body>
+</html>

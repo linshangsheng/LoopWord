@@ -24,13 +24,14 @@ export function dayNumberToLabel(n) {
   return `${y}-${m}-${day}`;
 }
 
-export function newEntry(bookId, { term, meaning, phonetic = '', note = '' }, today = dayNumber()) {
+export function newEntry(bookId, { term, meaning, phonetic = '', example = '', note = '' }, today = dayNumber()) {
   return {
     id: undefined,
     bookId,
     term,
     meaning,
     phonetic,
+    example,
     note,
     status: 'new', // new | pool | plan | cooldown | mastered
     streak: 0,
