@@ -2,6 +2,7 @@
 import * as db from './db.js';
 import * as srs from './srs.js';
 import * as parse from './parse.js';
+import { lookupWord, toEntryFields } from './dict.js';
 import { speak, stopSpeak } from './tts.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -294,14 +295,14 @@ async function confirmDeleteEntry(entry) {
 }
 
 // ============ 词条 添加 / 编辑 ============
-function openEntryModal(entry = null) {
+function openEntryModal(entry = null, seed = '') {
   const isEdit = !!entry;
   openModal({
     title: isEdit ? '编辑词条' : '添加词条',
     body: `
       <div class="form-row">
         <label>单词 / 句子 <span class="opt">必填</span></label>
-        <input class="form-input" id="fTerm" value="${esc(entry?.term || '')}" placeholder="例如：resilient 或 How are you doing?">
+        <input class="form-input" id="fTerm" value="${esc(entry?.term || seed)}" placeholder="例如：resilient 或 How are you doing?">
       </div>
       <div class="form-row">
         <label>中文释义 <span class="opt">必填</span></label>
@@ -818,6 +819,110 @@ async function restoreBackup(file) {
   });
 }
 
+// ============ 联网查词 ============
+let lastLookup = null; // 最近一次查词结果（加入单词本用）
+
+async function doLookup(root) {
+  const word = root.querySelector('#dictInput').value.trim();
+  const box = root.querySelector('#dictResult');
+  if (!word) { toast('请输入要查询的单词', 'err'); return; }
+
+  lastLookup = null;
+  box.innerHTML = '<div class="dict-loading">查询中…</div>';
+
+  const r = await lookupWord(word);
+  if (!r) {
+    box.innerHTML = `
+      <div class="dict-empty">
+        <div>未找到「${esc(word)}」的词典结果</div>
+        <div class="dict-empty-sub">可能是拼写有误、网络不通，或该词不在词典库中</div>
+        <button class="btn ghost" id="dictManual">手动添加该词</button>
+      </div>`;
+    box.querySelector('#dictManual').addEventListener('click', () => {
+      closeModal();
+      setTimeout(() => openEntryModal(null, word), 60);
+    });
+    return;
+  }
+
+  lastLookup = r;
+  const defsHtml = r.definitions.map((d) => `
+    <div class="dict-def">
+      ${d.pos ? `<span class="dict-pos">${esc(d.pos)}</span>` : ''}
+      <span>${esc(d.def)}</span>
+      ${d.example ? `<div class="dict-def-ex">${esc(d.example)}</div>` : ''}
+    </div>`).join('');
+
+  const bookOptions = state.books.map((b) =>
+    `<option value="${b.id}" ${b.id === state.currentBookId ? 'selected' : ''}>${esc(b.name)}</option>`).join('');
+
+  box.innerHTML = `
+    <div class="dict-card">
+      <div class="dict-head">
+        <div>
+          <span class="dict-word">${esc(r.word)}</span>
+          ${r.phonetic ? `<span class="dict-ph">${esc(r.phonetic)}</span>` : ''}
+        </div>
+        <button class="icon-btn" id="dictSpeak" title="朗读">🔊</button>
+      </div>
+      ${r.zh ? `<div class="dict-zh">${esc(r.zh)}</div>` : '<div class="dict-zh dict-zh-miss">（未获取到中文释义，可加入后手动补充）</div>'}
+      ${defsHtml ? `<div class="dict-defs">${defsHtml}</div>` : ''}
+      ${r.synonyms.length ? `<div class="dict-syn">近义词：${esc(r.synonyms.join(', '))}</div>` : ''}
+    </div>
+    <div class="dict-add-row">
+      <select class="form-select" id="dictBook">${bookOptions}</select>
+      <button class="btn primary" id="dictAdd">＋ 加入该单词本</button>
+    </div>`;
+
+  box.querySelector('#dictSpeak').addEventListener('click', () => speak(r.word));
+  box.querySelector('#dictAdd').addEventListener('click', async () => {
+    const bookId = Number(box.querySelector('#dictBook').value);
+    const book = state.books.find((b) => b.id === bookId);
+    if (!book) return;
+
+    // 判重：忽略大小写
+    const exists = state.entries.some((e) => e.bookId === bookId && e.term.toLowerCase() === r.word.toLowerCase());
+    if (exists) { toast(`「${r.word}」已存在于「${book.name}」`, 'err'); return; }
+
+    const fields = toEntryFields(r);
+    const e = srs.newEntry(bookId, fields);
+    await db.put(db.STORES.ENTRIES, e);
+    await refreshEntries();
+    render();
+    toast(`已加入「${book.name}」`);
+    // 若加的不是当前单词本，保持界面在当前页
+    lastLookup = null;
+    box.innerHTML = `<div class="dict-empty"><div>✓ 已将「${esc(r.word)}」加入「${esc(book.name)}」</div>
+      <div class="dict-empty-sub">可继续查询下一个单词</div></div>`;
+    root.querySelector('#dictInput').value = '';
+    root.querySelector('#dictInput').focus();
+  });
+}
+
+function openDictModal() {
+  const seed = ($('#entrySearch').value || '').trim();
+  openModal({
+    title: '联网查词',
+    body: `
+      <div class="dict-search-row">
+        <input class="form-input" id="dictInput" placeholder="输入英文单词，如 resilient" value="${esc(seed)}" autocomplete="off">
+        <button class="btn primary" id="dictGo">查询</button>
+      </div>
+      <div class="dict-tip">数据来源：dictionaryapi.dev 词典 + MyMemory 翻译（免费接口，需联网；中文释义为机器翻译，加入后可编辑微调）</div>
+      <div id="dictResult"></div>
+    `,
+    hideFooter: true,
+  });
+  const root = $('#modalRoot');
+  const input = root.querySelector('#dictInput');
+  root.querySelector('#dictGo').addEventListener('click', () => doLookup(root));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') doLookup(root);
+  });
+  setTimeout(() => input.focus(), 60);
+  if (seed) doLookup(root);
+}
+
 // ============ 设置 ============
 function openSettingsModal() {
   const s = state.settings;
@@ -1009,6 +1114,7 @@ function bindGlobalEvents() {
   $('#welcomeAddBook').addEventListener('click', openAddBookModal);
   $('#btnAdd').addEventListener('click', () => openEntryModal());
   $('#btnImport').addEventListener('click', openImportModal);
+  $('#btnDict').addEventListener('click', openDictModal);
   $('#btnRename').addEventListener('click', openRenameBookModal);
   $('#btnDeleteBook').addEventListener('click', openDeleteBookModal);
   $('#btnSettings').addEventListener('click', openSettingsModal);

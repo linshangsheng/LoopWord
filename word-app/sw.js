@@ -1,17 +1,18 @@
 /* 拾词 Service Worker —— 离线缓存应用外壳
    策略：网络优先 + 缓存兜底（在线时总是拿到最新代码，离线时回退缓存） */
-const CACHE_VERSION = 'shici-v8';
-const ASSET_VER = 'v8';
+const CACHE_VERSION = 'shici-v9';
+const ASSET_VER = 'v9';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './icon.svg',
-  './css/style.css?v=8',
-  './js/app.js?v=8',
+  './css/style.css?v=9',
+  './js/app.js?v=9',
   './js/db.js',
   './js/srs.js',
   './js/parse.js',
+  './js/dict.js',
   './js/tts.js',
   './icons/icon-192.png',
   './icons/icon-512.png'
