@@ -957,6 +957,14 @@ input, select, textarea {
   cursor: default;
 }
 .practice-sub { font-size: 11.5px; color: var(--ink-3); }
+.practice-template-tip {
+  font-size: 11.5px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 5px 11px;
+  border-radius: 9px;
+  line-height: 1.45;
+}
 .practice-hint { font-size: 12.5px; color: var(--ink-2); }
 .practice-hint code {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -990,6 +998,7 @@ input, select, textarea {
 .diff-tok { padding: 1px 6px; border-radius: 6px; font-size: 13.5px; }
 .diff-tok.ok { background: var(--green-soft); color: var(--green); }
 .diff-tok.miss { background: var(--red-soft); color: var(--red); text-decoration: underline wavy; }
+.diff-tok.slot { background: var(--accent-soft); color: var(--accent); border: 1px dashed rgba(0, 113, 227, 0.35); }
 
 .scramble-tray {
   min-height: 52px;
@@ -1017,6 +1026,7 @@ input, select, textarea {
 }
 .word-chip:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
 .word-chip.picked { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 600; }
+.word-chip.is-slot { border-style: dashed; color: var(--accent); }
 .word-chip.used { opacity: 0.28; cursor: default; box-shadow: none; }
 .scramble-actions { display: flex; gap: 8px; justify-content: center; }
 

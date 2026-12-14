@@ -1,17 +1,17 @@
-/* 拾词 Service Worker —— 离线缓存应用外壳（v10）
+/* 拾词 Service Worker —— 离线缓存应用外壳（v11）
    策略：
    - 同源应用外壳：网络优先 + 缓存兜底
    - 静态 CDN（如 jsdelivr xlsx）：缓存优先 + 后台更新（独立缓存桶）
    - 第三方查词/翻译 API：仅走网络，不污染离线缓存 */
-const CACHE_VERSION = 'shici-v10';
-const CDN_CACHE = 'shici-cdn-v10';
+const CACHE_VERSION = 'shici-v11';
+const CDN_CACHE = 'shici-cdn-v11';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
   './icon.svg',
-  './css/style.css?v=10',
-  './js/app.js?v=10',
+  './css/style.css?v=11',
+  './js/app.js?v=11',
   './js/db.js',
   './js/srs.js',
   './js/parse.js',

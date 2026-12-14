@@ -859,36 +859,139 @@ function sessionEntry() {
   return state.allEntries.find((e) => e.id === item.id) || null;
 }
 
-// 文本标准化比对（忽略大小写、多余空格、常见句末标点）
+// 文本标准化比对（忽略大小写、多余空格、常见标点）
 function normAnswer(text) {
   return String(text || '')
     .toLowerCase()
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"')
-    .replace(/[.,!?;:()[\]]/g, ' ')
+    .replace(/[.,!?;:()（）[\]/]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 }
 
-function tokenizeSentence(text) {
-  return String(text || '').trim().split(/\s+/).filter(Boolean);
+function tokenizeNorm(text) {
+  const n = normAnswer(text);
+  return n ? n.split(' ') : [];
+}
+
+// 拆分句型模板为原子词块：保留括号整体，并将粘连词尾的省略号独立拆出
+function tokenizeTemplateRaw(text) {
+  const s = String(text || '').trim();
+  if (!s) return [];
+  const out = [];
+  const re = /[\(（][^\)）]+[\)）]|\.{2,}|…+|[^\s()（）]+/g;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    const tok = m[0];
+    if (!/^[\(（]/.test(tok) && /(?:\.{2,}|…+)[?!.,;:]*$/.test(tok) && !/^(?:\.{2,}|…+)[?!.,;:]*$/.test(tok)) {
+      const idx = tok.search(/\.{2,}|…+/);
+      const head = tok.slice(0, idx);
+      const tail = tok.slice(idx);
+      if (head) out.push(head);
+      if (tail) out.push(tail);
+    } else {
+      out.push(tok);
+    }
+  }
+  return out;
+}
+
+// 解析模板词块：区分固定词（word）、斜杠多选（alt）与占位填空槽（slot）
+function parseTemplateSegments(term) {
+  return tokenizeTemplateRaw(term).map((raw) => {
+    if (/^[\(（][^\)）]+[\)）]$/.test(raw) || /^(?:\.{2,}|…+)[?!.,;:]*$/.test(raw) || /^(?:sth|sb|xxx)[?!.,;:]*$/i.test(raw)) {
+      return { kind: 'slot', raw };
+    }
+    if (/^[A-Za-z][A-Za-z'-]*(?:\/[A-Za-z][A-Za-z'-]*)+[?!.,;:]*$/.test(raw)) {
+      const options = raw.replace(/[?!.,;:]+$/, '').split('/').map((x) => normAnswer(x)).filter(Boolean);
+      if (options.length >= 2) return { kind: 'alt', raw, options };
+    }
+    return { kind: 'word', raw, norm: normAnswer(raw) };
+  }).filter((seg) => seg.kind !== 'word' || seg.norm);
+}
+
+function hasTemplatePlaceholder(term) {
+  return parseTemplateSegments(term).some((seg) => seg.kind === 'slot' || seg.kind === 'alt');
+}
+
+// 模板感知默写匹配：占位槽可留空或填入任意具体词，固定词干须准确匹配
+function matchTemplateAnswer(term, actual) {
+  const userTokens = tokenizeNorm(actual);
+  if (!userTokens.length) return false;
+  const segments = parseTemplateSegments(term);
+  if (!segments.length) return false;
+
+  const memo = new Map();
+  function dfs(i, j) {
+    if (i === segments.length) return j === userTokens.length;
+    const key = `${i}:${j}`;
+    if (memo.has(key)) return memo.get(key);
+
+    const seg = segments[i];
+    let ok = false;
+    if (seg.kind === 'slot') {
+      for (let k = 0; k <= userTokens.length - j; k++) {
+        if (dfs(i + 1, j + k)) { ok = true; break; }
+      }
+    } else if (seg.kind === 'alt') {
+      if (j < userTokens.length && seg.options.includes(userTokens[j]) && dfs(i + 1, j + 1)) {
+        ok = true;
+      } else if (
+        j + seg.options.length <= userTokens.length &&
+        seg.options.every((opt, idx) => userTokens[j + idx] === opt) &&
+        dfs(i + 1, j + seg.options.length)
+      ) {
+        ok = true;
+      }
+    } else {
+      const parts = seg.norm.split(' ').filter(Boolean);
+      if (
+        j + parts.length <= userTokens.length &&
+        parts.every((pt, idx) => userTokens[j + idx] === pt) &&
+        dfs(i + 1, j + parts.length)
+      ) {
+        ok = true;
+      }
+    }
+    memo.set(key, ok);
+    return ok;
+  }
+
+  return dfs(0, 0);
 }
 
 function initPracticeState(entry, mode) {
   if (mode === 'type') {
-    return { type: 'type', value: '', hintLevel: 0, submitted: false, isCorrect: false };
+    return {
+      type: 'type',
+      value: '',
+      hintLevel: 0,
+      submitted: false,
+      isCorrect: false,
+      isTemplate: hasTemplatePlaceholder(entry.term),
+    };
   }
   if (mode === 'scramble') {
-    const tokens = tokenizeSentence(entry.term);
-    if (tokens.length < 2) {
+    const segments = parseTemplateSegments(entry.term);
+    if (segments.length < 2) {
       // 单词自动回退为拼写输入框
-      return { type: 'type', value: '', hintLevel: 0, submitted: false, isCorrect: false, fallbackFromScramble: true };
+      return {
+        type: 'type',
+        value: '',
+        hintLevel: 0,
+        submitted: false,
+        isCorrect: false,
+        fallbackFromScramble: true,
+        isTemplate: hasTemplatePlaceholder(entry.term),
+      };
     }
-    let bank = tokens.map((word, idx) => ({ id: idx, word }));
+    const tokens = segments.map((seg) => ({ word: seg.raw, isSlot: seg.kind === 'slot' }));
+    let bank = tokens.map((t, idx) => ({ id: idx, word: t.word, isSlot: t.isSlot }));
     // 确保打乱顺序与原顺序不同
     for (let tries = 0; tries < 5; tries++) {
       bank = shuffle(bank);
-      if (bank.some((b, i) => b.word !== tokens[i])) break;
+      if (bank.some((b, i) => b.word !== tokens[i].word)) break;
     }
     return { type: 'scramble', tokens, bank, picked: [], submitted: false, isCorrect: false };
   }
@@ -1055,13 +1158,53 @@ function renderCard(entry) {
   $('.kbd-tips').style.display = '';
 }
 
-function renderDiffHtml(expected, actual) {
-  const expWords = tokenizeSentence(expected);
-  const actWords = tokenizeSentence(actual);
-  const actNorms = actWords.map(normAnswer);
-  return expWords.map((w, i) => {
-    const ok = actNorms[i] && actNorms[i] === normAnswer(w);
-    return `<span class="diff-tok ${ok ? 'ok' : 'miss'}">${esc(w)}</span>`;
+function renderDiffHtml(expected, actual, isCorrect = false) {
+  const segments = parseTemplateSegments(expected);
+  if (isCorrect) {
+    return segments.map((seg) =>
+      `<span class="diff-tok ${seg.kind === 'slot' ? 'slot' : 'ok'}">${esc(seg.raw)}</span>`
+    ).join(' ');
+  }
+
+  // 对必填词干做保序 LCS 对齐，避免漏写一词导致整句全红；占位槽始终以柔和虚线样式呈现
+  const userTokens = tokenizeNorm(actual);
+  const reqIndices = [];
+  segments.forEach((seg, idx) => {
+    if (seg.kind !== 'slot') reqIndices.push(idx);
+  });
+
+  const m = reqIndices.length;
+  const n = userTokens.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  const segMatchesTok = (seg, tok) => (seg.kind === 'alt' ? seg.options.includes(tok) : seg.norm === tok);
+
+  for (let i = m - 1; i >= 0; i--) {
+    const seg = segments[reqIndices[i]];
+    for (let j = n - 1; j >= 0; j--) {
+      if (segMatchesTok(seg, userTokens[j])) dp[i][j] = 1 + dp[i + 1][j + 1];
+      else dp[i][j] = Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+
+  const matchedSegIdx = new Set();
+  let i = 0, j = 0;
+  while (i < m && j < n) {
+    const segIdx = reqIndices[i];
+    if (segMatchesTok(segments[segIdx], userTokens[j])) {
+      matchedSegIdx.add(segIdx);
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      i++;
+    } else {
+      j++;
+    }
+  }
+
+  return segments.map((seg, idx) => {
+    if (seg.kind === 'slot') return `<span class="diff-tok slot" title="占位填空处">${esc(seg.raw)}</span>`;
+    const ok = matchedSegIdx.has(idx);
+    return `<span class="diff-tok ${ok ? 'ok' : 'miss'}">${esc(seg.raw)}</span>`;
   }).join(' ');
 }
 
@@ -1072,14 +1215,15 @@ function renderPracticeArea(entry, p) {
     const feedback = p.submitted
       ? `<div class="practice-feedback ${p.isCorrect ? 'ok' : 'err'}">
           <span>${p.isCorrect ? '✓ 拼写正确' : '✕ 与参考有差异'}</span>
-          <div class="diff-line">${renderDiffHtml(entry.term, p.value)}</div>
+          <div class="diff-line">${renderDiffHtml(entry.term, p.value, p.isCorrect)}</div>
         </div>`
       : '';
     box.innerHTML = `
       ${p.fallbackFromScramble ? '<div class="practice-sub">单词自动切换为拼写练习</div>' : ''}
+      ${p.isTemplate ? '<div class="practice-template-tip">句型模板：占位处（如 … / sth / 括号内容）可留空或直接填入具体词</div>' : ''}
       ${hintText ? `<div class="practice-hint">提示：<code>${esc(hintText)}</code></div>` : ''}
       <div class="type-row">
-        <input type="text" class="type-input" id="practiceInput" value="${esc(p.value)}" placeholder="输入对应的英文…" autocomplete="off" spellcheck="false" ${p.submitted ? 'disabled' : ''}>
+        <input type="text" class="type-input" id="practiceInput" value="${esc(p.value)}" placeholder="${p.isTemplate ? '输入句型主干（占位处可留空或填具体词）…' : '输入对应的英文…'}" autocomplete="off" spellcheck="false" ${p.submitted ? 'disabled' : ''}>
         ${!p.submitted ? '<button type="button" class="btn ghost sm" id="btnPracticeHint">提示</button><button type="button" class="btn primary sm" id="btnPracticeCheck">核对</button>' : ''}
       </div>
       ${feedback}
@@ -1116,13 +1260,13 @@ function renderPracticeArea(entry, p) {
 
   // 拼句模式
   const pickedHtml = p.picked.length
-    ? p.picked.map((tok, i) => `<button type="button" class="word-chip picked" data-unpick="${i}" ${p.submitted ? 'disabled' : ''}>${esc(tok.word)}</button>`).join('')
+    ? p.picked.map((tok, i) => `<button type="button" class="word-chip picked${tok.isSlot ? ' is-slot' : ''}" data-unpick="${i}" ${p.submitted ? 'disabled' : ''}>${esc(tok.word)}</button>`).join('')
     : '<span class="tray-placeholder">点击下方词块按顺序拼出完整句子</span>';
 
   const pickedIds = new Set(p.picked.map((x) => x.id));
   const bankHtml = p.bank.map((tok) => {
     const used = pickedIds.has(tok.id);
-    return `<button type="button" class="word-chip${used ? ' used' : ''}" data-pick="${tok.id}" ${used || p.submitted ? 'disabled' : ''}>${esc(tok.word)}</button>`;
+    return `<button type="button" class="word-chip${used ? ' used' : ''}${tok.isSlot ? ' is-slot' : ''}" data-pick="${tok.id}" ${used || p.submitted ? 'disabled' : ''}>${esc(tok.word)}</button>`;
   }).join('');
 
   const feedback = p.submitted
@@ -1174,10 +1318,9 @@ function renderPracticeArea(entry, p) {
   if (hintBtn) {
     hintBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      // 保留已选对的前缀，追加下一个正确词块
       const nextIdx = p.picked.length;
       if (nextIdx >= p.tokens.length) return;
-      const targetWord = p.tokens[nextIdx];
+      const targetWord = p.tokens[nextIdx].word;
       const usedIds = new Set(p.picked.map((x) => x.id));
       const match = p.bank.find((x) => !usedIds.has(x.id) && x.word === targetWord);
       if (match) {
@@ -1197,8 +1340,9 @@ function renderPracticeArea(entry, p) {
 }
 
 function buildTypingHint(term, level) {
-  const words = tokenizeSentence(term);
-  return words.map((w) => {
+  return parseTemplateSegments(term).map((seg) => {
+    if (seg.kind === 'slot') return seg.raw;
+    const w = seg.raw;
     const show = Math.min(w.length, level);
     if (show >= w.length) return w;
     return w.slice(0, show) + '_'.repeat(Math.max(1, w.length - show));
@@ -1207,14 +1351,15 @@ function buildTypingHint(term, level) {
 
 function submitTypingPractice(entry, p) {
   p.submitted = true;
-  p.isCorrect = normAnswer(p.value) === normAnswer(entry.term);
+  p.isCorrect = matchTemplateAnswer(entry.term, p.value);
   revealCard();
 }
 
 function submitScramblePractice(entry, p) {
   p.submitted = true;
   const built = p.picked.map((x) => x.word).join(' ');
-  p.isCorrect = normAnswer(built) === normAnswer(entry.term);
+  const expected = p.tokens.map((x) => x.word).join(' ');
+  p.isCorrect = built === expected;
   revealCard();
 }
 
