@@ -1,13 +1,13 @@
 {
   "name": "拾词 · 背单词背句子",
   "short_name": "拾词",
-  "description": "本地优先的背单词 / 背句子 PWA，支持间隔重复复习",
+  "description": "本地优先的背单词 / 背句子 PWA，支持间隔重复复习、拼句默写与学习统计",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait-primary",
-  "background_color": "#f6f4ef",
-  "theme_color": "#f6f4ef",
+  "background_color": "#f5f5f7",
+  "theme_color": "#f5f5f7",
   "icons": [
     {
       "src": "icon.svg",

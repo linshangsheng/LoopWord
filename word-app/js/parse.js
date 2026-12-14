@@ -1,18 +1,33 @@
 // 批量导入解析器：txt / csv / xlsx / json
-// 统一输出：[{ term, meaning, phonetic, note, example, line, error }]
+// 修复：
+//  1. 去除 UTF-8 BOM
+//  2. CSV 支持 RFC 4180 引号内换行与表头自动识别跳过
+//  3. TXT 支持自动跳过明显表头行
 
-const TERM_KEYS = ['term', 'word', 'english', 'en', 'text', 'front', '单词', '词', '英文', '句子', '内容'];
-const MEANING_KEYS = ['meaning', 'chinese', 'zh', 'cn', 'translation', 'definition', 'back', '释义', '中文', '意思', '翻译'];
+const TERM_KEYS = ['term', 'word', 'english', 'en', 'text', 'front', '单词', '词', '英文', '句子', '内容', '单词句子'];
+const MEANING_KEYS = ['meaning', 'chinese', 'zh', 'cn', 'translation', 'definition', 'back', '释义', '中文', '中文释义', '意思', '翻译'];
 const PHONETIC_KEYS = ['phonetic', 'ipa', 'pronunciation', '音标'];
 const NOTE_KEYS = ['note', 'remark', 'notes', '备注', '注释'];
 const EXAMPLE_KEYS = ['example', 'examples', 'sentence', '例句'];
 
+function stripBom(text) {
+  return String(text || '').replace(/^\uFEFF/, '');
+}
+
 function makeRow(line, term, meaning, phonetic = '', note = '', example = '', error = '') {
-  return { line, term: (term || '').trim(), meaning: (meaning || '').trim(), phonetic: (phonetic || '').trim(), note: (note || '').trim(), example: (example || '').trim(), error };
+  return {
+    line,
+    term: (term || '').trim(),
+    meaning: (meaning || '').trim(),
+    phonetic: (phonetic || '').trim(),
+    note: (note || '').trim(),
+    example: (example || '').trim(),
+    error,
+  };
 }
 
 function normKey(k) {
-  return String(k || '').trim().toLowerCase().replace(/[\s_-]/g, '');
+  return String(k || '').trim().toLowerCase().replace(/[\s_\-/／]/g, '');
 }
 
 function pickField(obj, keys) {
@@ -25,25 +40,64 @@ function pickField(obj, keys) {
   return '';
 }
 
+function isHeaderRow(cells) {
+  const joined = cells.map(normKey).filter(Boolean);
+  if (joined.length < 2) return false;
+  const termHit = joined.some((k) => TERM_KEYS.includes(k));
+  const meaningHit = joined.some((k) => MEANING_KEYS.includes(k));
+  return termHit && meaningHit;
+}
+
+function resolveColumns(headerCells) {
+  const header = headerCells.map(normKey);
+  let termCol = header.findIndex((k) => TERM_KEYS.includes(k));
+  let meaningCol = header.findIndex((k) => MEANING_KEYS.includes(k));
+  const phoneticCol = header.findIndex((k) => PHONETIC_KEYS.includes(k));
+  const noteCol = header.findIndex((k) => NOTE_KEYS.includes(k));
+  const exampleCol = header.findIndex((k) => EXAMPLE_KEYS.includes(k));
+  if (termCol < 0) termCol = 0;
+  if (meaningCol < 0) meaningCol = 1;
+  return { termCol, meaningCol, phoneticCol, noteCol, exampleCol };
+}
+
 // ---------- TXT：每行一条，格式 单词[Tab]中文（可扩展 音标/备注/例句 列） ----------
 export function parseTxt(text) {
+  const clean = stripBom(text);
   const rows = [];
-  const lines = text.split(/\r?\n/);
+  const lines = clean.split(/\r?\n/);
+  let cols = { termCol: 0, meaningCol: 1, phoneticCol: 2, noteCol: 3, exampleCol: 4 };
+  let checkedHeader = false;
+
   lines.forEach((raw, i) => {
     const line = i + 1;
     const s = raw.trim();
     if (!s) return;
+
+    let parts = null;
     if (s.includes('\t')) {
-      const parts = s.split('\t').map((p) => p.trim());
-      if (parts.length >= 2 && parts[0] && parts[1]) {
-        rows.push(makeRow(line, parts[0], parts[1], parts[2] || '', parts[3] || '', parts[4] || ''));
+      parts = s.split('\t').map((p) => p.trim());
+    } else {
+      const p2 = s.split(/\s{2,}/).map((p) => p.trim());
+      if (p2.length >= 2) parts = p2;
+    }
+
+    if (!checkedHeader) {
+      checkedHeader = true;
+      if (parts && isHeaderRow(parts)) {
+        cols = resolveColumns(parts);
         return;
       }
     }
-    // 容错：尝试 2 个以上连续空格分隔
-    const parts2 = s.split(/\s{2,}/).map((p) => p.trim());
-    if (parts2.length >= 2 && parts2[0] && parts2[1]) {
-      rows.push(makeRow(line, parts2[0], parts2[1], parts2[2] || '', parts2[3] || '', parts2[4] || ''));
+
+    if (parts && parts.length >= 2 && parts[cols.termCol] && parts[cols.meaningCol]) {
+      rows.push(makeRow(
+        line,
+        parts[cols.termCol],
+        parts[cols.meaningCol],
+        cols.phoneticCol >= 0 ? (parts[cols.phoneticCol] || '') : '',
+        cols.noteCol >= 0 ? (parts[cols.noteCol] || '') : '',
+        cols.exampleCol >= 0 ? (parts[cols.exampleCol] || '') : ''
+      ));
       return;
     }
     rows.push(makeRow(line, s, '', '', '', '', '格式有误：未找到分隔符（应为 单词[Tab]中文）'));
@@ -51,42 +105,85 @@ export function parseTxt(text) {
   return rows;
 }
 
-// ---------- CSV（支持引号转义） ----------
-function splitCsvLine(line) {
-  const out = [];
-  let cur = '';
+// ---------- CSV（RFC 4180，支持引号转义、字段内换行、自动识别表头） ----------
+function parseCsvRecords(text) {
+  const records = [];
+  let row = [];
+  let field = '';
   let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
+  let lineNum = 1;
+  let rowStartLine = 1;
+
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
     if (inQuotes) {
       if (c === '"') {
-        if (line[i + 1] === '"') { cur += '"'; i++; }
-        else inQuotes = false;
-      } else cur += c;
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        if (c === '\n') lineNum++;
+        field += c;
+      }
     } else if (c === '"') {
       inQuotes = true;
     } else if (c === ',') {
-      out.push(cur);
-      cur = '';
-    } else cur += c;
+      row.push(field.trim());
+      field = '';
+    } else if (c === '\r' || c === '\n') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field.trim());
+      if (row.some((cell) => cell !== '')) {
+        records.push({ line: rowStartLine, cells: row });
+      }
+      row = [];
+      field = '';
+      lineNum++;
+      rowStartLine = lineNum;
+    } else {
+      field += c;
+    }
   }
-  out.push(cur);
-  return out.map((p) => p.trim());
+  row.push(field.trim());
+  if (row.some((cell) => cell !== '')) {
+    records.push({ line: rowStartLine, cells: row });
+  }
+  return records;
 }
 
 export function parseCsv(text) {
+  const clean = stripBom(text);
+  const records = parseCsvRecords(clean);
+  if (!records.length) return [];
+
+  let start = 0;
+  let cols = { termCol: 0, meaningCol: 1, phoneticCol: 2, noteCol: 3, exampleCol: 4 };
+  if (isHeaderRow(records[0].cells)) {
+    cols = resolveColumns(records[0].cells);
+    start = 1;
+  }
+
   const rows = [];
-  const lines = text.split(/\r?\n/);
-  lines.forEach((raw, i) => {
-    const line = i + 1;
-    if (!raw.trim()) return;
-    const parts = splitCsvLine(raw);
-    if (parts.length >= 2 && parts[0] && parts[1]) {
-      rows.push(makeRow(line, parts[0], parts[1], parts[2] || '', parts[3] || '', parts[4] || ''));
+  for (let i = start; i < records.length; i++) {
+    const { line, cells } = records[i];
+    const term = cells[cols.termCol] || '';
+    const meaning = cells[cols.meaningCol] || '';
+    if (term && meaning) {
+      rows.push(makeRow(
+        line,
+        term,
+        meaning,
+        cols.phoneticCol >= 0 ? (cells[cols.phoneticCol] || '') : '',
+        cols.noteCol >= 0 ? (cells[cols.noteCol] || '') : '',
+        cols.exampleCol >= 0 ? (cells[cols.exampleCol] || '') : ''
+      ));
     } else {
-      rows.push(makeRow(line, raw, '', '', '', '', '格式有误：列数不足（至少需要 单词、中文 两列）'));
+      rows.push(makeRow(line, term || cells.join(', '), meaning, '', '', '', '格式有误：列数不足（至少需要 单词、中文 两列）'));
     }
-  });
+  }
   return rows;
 }
 
@@ -105,14 +202,6 @@ export function loadXlsxLib() {
   return xlsxLoader;
 }
 
-function isHeaderRow(cells) {
-  const joined = cells.map(normKey).filter(Boolean);
-  if (!joined.length) return false;
-  const termHit = joined.some((k) => TERM_KEYS.includes(k));
-  const meaningHit = joined.some((k) => MEANING_KEYS.includes(k));
-  return termHit || meaningHit;
-}
-
 export async function parseXlsx(file) {
   const XLSX = await loadXlsxLib();
   const buf = await file.arrayBuffer();
@@ -122,30 +211,23 @@ export async function parseXlsx(file) {
   const matrix = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
   const rows = [];
   let start = 0;
-  let termCol = 0, meaningCol = 1, phoneticCol = 2, noteCol = 3, exampleCol = 4;
+  let cols = { termCol: 0, meaningCol: 1, phoneticCol: 2, noteCol: 3, exampleCol: 4 };
 
   if (matrix.length && isHeaderRow(matrix[0])) {
-    const header = matrix[0].map(normKey);
-    termCol = header.findIndex((k) => TERM_KEYS.includes(k));
-    meaningCol = header.findIndex((k) => MEANING_KEYS.includes(k));
-    phoneticCol = header.findIndex((k) => PHONETIC_KEYS.includes(k));
-    noteCol = header.findIndex((k) => NOTE_KEYS.includes(k));
-    exampleCol = header.findIndex((k) => EXAMPLE_KEYS.includes(k));
-    if (termCol < 0) termCol = 0;
-    if (meaningCol < 0) meaningCol = 1;
+    cols = resolveColumns(matrix[0]);
     start = 1;
   }
 
   for (let i = start; i < matrix.length; i++) {
     const r = matrix[i] || [];
     const line = i + 1;
-    const term = String(r[termCol] ?? '').trim();
-    const meaning = String(r[meaningCol] ?? '').trim();
+    const term = String(r[cols.termCol] ?? '').trim();
+    const meaning = String(r[cols.meaningCol] ?? '').trim();
     if (!term && !meaning) continue;
     if (term && meaning) {
-      const phonetic = phoneticCol >= 0 ? String(r[phoneticCol] ?? '').trim() : '';
-      const note = noteCol >= 0 ? String(r[noteCol] ?? '').trim() : '';
-      const example = exampleCol >= 0 ? String(r[exampleCol] ?? '').trim() : '';
+      const phonetic = cols.phoneticCol >= 0 ? String(r[cols.phoneticCol] ?? '').trim() : '';
+      const note = cols.noteCol >= 0 ? String(r[cols.noteCol] ?? '').trim() : '';
+      const example = cols.exampleCol >= 0 ? String(r[cols.exampleCol] ?? '').trim() : '';
       rows.push(makeRow(line, term, meaning, phonetic, note, example));
     } else {
       rows.push(makeRow(line, term, meaning, '', '', '', '格式有误：单词与中文释义均不能为空'));
@@ -158,7 +240,7 @@ export async function parseXlsx(file) {
 export function parseJson(text) {
   let data;
   try {
-    data = JSON.parse(text);
+    data = JSON.parse(stripBom(text));
   } catch (e) {
     return [{ line: 0, term: '', meaning: '', phonetic: '', note: '', example: '', error: 'JSON 解析失败：' + e.message }];
   }
@@ -194,6 +276,5 @@ export async function parseFile(file) {
   if (name.endsWith('.json')) return parseJson(text);
   if (name.endsWith('.csv')) return parseCsv(text);
   if (name.endsWith('.txt')) return parseTxt(text);
-  // 未知后缀：按文本尝试
   return parseTxt(text);
 }

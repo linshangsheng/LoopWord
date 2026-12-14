@@ -4,15 +4,24 @@
 const DICT_API = 'https://api.dictionaryapi.dev/api/v2/entries/en/';
 const TRANS_API = 'https://api.mymemory.translated.net/get';
 
+function decodeHtml(s) {
+  return String(s || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'");
+}
+
 async function fetchJson(url, timeout = 8000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
   try {
     const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) return null; // 404 = 未收录
+    if (!res.ok) return null;
     return await res.json();
   } catch (e) {
-    return null; // 网络失败 / 超时
+    return null;
   } finally {
     clearTimeout(timer);
   }
@@ -20,6 +29,8 @@ async function fetchJson(url, timeout = 8000) {
 
 // dictionaryapi.dev → { phonetic, definitions:[{pos, def, example}], synonyms }
 async function lookupDict(word) {
+  // 多词长句跳过英文词典接口（该接口仅收单词/少量固定词组）
+  if (word.split(/\s+/).length > 3) return null;
   const data = await fetchJson(DICT_API + encodeURIComponent(word));
   if (!data || !Array.isArray(data) || !data.length) return null;
 
@@ -39,7 +50,7 @@ async function lookupDict(word) {
         if (!Array.isArray(m.definitions)) continue;
         for (const d of m.definitions) {
           if (!d.definition) continue;
-          if (defs.length >= 5) break;
+          if (defs.length >= 6) break;
           defs.push({
             pos: m.partOfSpeech || '',
             def: d.definition,
@@ -50,11 +61,11 @@ async function lookupDict(word) {
       }
     }
   }
-  if (!defs.length) return null;
+  if (!defs.length && !phonetic) return null;
   return { phonetic, definitions: defs, synonyms: [...synonyms].slice(0, 8) };
 }
 
-// MyMemory → 中文释义（取多个候选中投票合并，去重）
+// MyMemory → 中文释义（去重与去噪）
 async function lookupZh(word) {
   const data = await fetchJson(`${TRANS_API}?q=${encodeURIComponent(word)}&langpair=en|zh-CN`);
   if (!data || !data.responseData || !data.responseData.translatedText) return '';
@@ -63,20 +74,23 @@ async function lookupZh(word) {
   const seen = new Set();
   const push = (t) => {
     if (!t) return;
-    t = t.trim().replace(/[。.]$/, '');
+    t = decodeHtml(t).trim().replace(/[。.]$/, '');
     if (!t || seen.has(t)) return;
-    // 过滤明显异常：全大写提示信息、与原文相同（MyMemory 查不到时会原样回显）
     if (/^[A-Z\s:'-]+$/.test(t)) return;
+    if (/MYMEMORY WARNING/i.test(t)) return;
     if (t.toLowerCase() === word.toLowerCase()) return;
     seen.add(t);
     parts.push(t);
   };
 
   push(data.responseData.translatedText);
-  if (Array.isArray(data.matches)) {
-    for (const m of data.matches.slice(0, 6)) push(m.translation);
+  // 句子只取主翻译；单词可补充高质量候选
+  if (!/\s/.test(word) && Array.isArray(data.matches)) {
+    for (const m of data.matches.slice(0, 5)) {
+      if (Number(m.quality) >= 50 || Number(m.match) >= 0.85) push(m.translation);
+    }
   }
-  return parts.slice(0, 4).join('；');
+  return parts.slice(0, 3).join('；');
 }
 
 // 组合查询：任一成功即返回结果（zh 可为空）
@@ -85,11 +99,8 @@ export async function lookupWord(word) {
   if (!w) return null;
 
   const [dict, zh] = await Promise.all([lookupDict(w), lookupZh(w)]);
-
-  // 词典查不到且翻译也拿不到 → 完全失败
   if (!dict && !zh) return null;
 
-  // 从英文释义提取首条例句（若 definitions 自带 example）
   let example = '';
   if (dict) {
     const withEx = dict.definitions.find((d) => d.example);
@@ -106,12 +117,24 @@ export async function lookupWord(word) {
   };
 }
 
-// 将查词结果转为词条字段（加入单词本用）
-export function toEntryFields(r) {
+// 仅查询音标与例句（用于批量自动补全）
+export async function lookupMetaOnly(word) {
+  const w = word.trim();
+  if (!w || w.split(/\s+/).length > 3) return null;
+  const dict = await lookupDict(w);
+  if (!dict) return null;
+  const withEx = dict.definitions.find((d) => d.example);
+  return {
+    phonetic: dict.phonetic || '',
+    example: withEx ? withEx.example : '',
+  };
+}
+
+// 将查词结果转为词条字段（修复：不再把音标重复塞进 note）
+export function toEntryFields(r, chosenExample = null) {
   const notes = [];
-  if (r.phonetic) notes.push(`音标 ${r.phonetic}`);
-  if (r.synonyms.length) notes.push(`同义词：${r.synonyms.join(', ')}`);
-  if (r.definitions.length) {
+  if (r.synonyms && r.synonyms.length) notes.push(`近义词：${r.synonyms.join(', ')}`);
+  if (r.definitions && r.definitions.length) {
     const d = r.definitions[0];
     notes.push(`${d.pos ? d.pos + '. ' : ''}${d.def}`);
   }
@@ -119,7 +142,7 @@ export function toEntryFields(r) {
     term: r.word,
     meaning: r.zh || '(待补中文)',
     phonetic: r.phonetic || '',
-    example: r.example || '',
+    example: chosenExample !== null ? chosenExample : (r.example || ''),
     note: notes.join('\n'),
   };
 }

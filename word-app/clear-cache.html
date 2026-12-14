@@ -2,26 +2,73 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>清除缓存 · 拾词</title>
 <style>
-  body { font-family: "Microsoft YaHei", sans-serif; background: #f6f4ef; color: #232019;
-         display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; }
-  .box { text-align: center; padding: 40px 50px; background: #fffdf9; border-radius: 20px;
-         box-shadow: 0 8px 30px -14px rgba(35,32,25,.2); }
-  h1 { font-size: 20px; margin: 0 0 10px; }
-  p { color: #6b6459; font-size: 14px; margin: 0 0 24px; }
-  button { background: #2f6f5e; color: #fff; border: none; border-radius: 12px;
-           padding: 12px 36px; font-size: 15px; cursor: pointer; }
-  button:hover { background: #25604f; }
-  #done { display: none; color: #2f6f5e; font-size: 15px; margin-top: 16px; }
+  :root {
+    --bg: #f5f5f7;
+    --panel: #ffffff;
+    --ink: #1d1d1f;
+    --ink-2: #6e6e73;
+    --accent: #0071e3;
+    --accent-hover: #0077ed;
+    --line: rgba(0, 0, 0, .08);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #000000;
+      --panel: #1c1c1e;
+      --ink: #f5f5f7;
+      --ink-2: #98989d;
+      --accent: #0a84ff;
+      --accent-hover: #409cff;
+      --line: rgba(255, 255, 255, .1);
+    }
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 20px;
+  }
+  .box {
+    text-align: center;
+    padding: 40px 44px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    box-shadow: 0 20px 60px -24px rgba(0, 0, 0, .2);
+    max-width: 420px;
+    width: 100%;
+  }
+  h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.02em; margin: 0 0 10px; }
+  p { color: var(--ink-2); font-size: 14px; line-height: 1.6; margin: 0 0 26px; }
+  button {
+    background: var(--accent);
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 12px 32px;
+    font-size: 15px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background .15s ease, transform .15s ease;
+  }
+  button:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  #done { display: none; color: #34c759; font-size: 14px; font-weight: 500; margin-top: 18px; }
 </style>
 </head>
 <body>
   <div class="box">
-    <h1>清除拾词的浏览器缓存</h1>
-    <p>清除后自动返回首页，即可加载最新版本（含例句功能）</p>
-    <button id="btn">一键清除并刷新</button>
-    <div id="done">✓ 缓存已清除，正在返回首页…</div>
+    <h1>刷新应用缓存</h1>
+    <p>仅清理浏览器离线静态缓存，不会删除你的任何单词本与学习记录。</p>
+    <button id="btn">清除缓存并返回首页</button>
+    <div id="done">✓ 缓存已清理，正在返回拾词…</div>
   </div>
 <script>
   document.getElementById('btn').addEventListener('click', async () => {
@@ -30,9 +77,9 @@
       await Promise.all(regs.map(r => r.unregister()));
       const keys = await caches.keys();
       await Promise.all(keys.map(k => caches.delete(k)));
-    } catch (e) { /* 忽略 */ }
+    } catch (e) {}
     document.getElementById('done').style.display = 'block';
-    setTimeout(() => location.replace('/?fresh=' + Date.now()), 800);
+    setTimeout(() => location.replace('./?fresh=' + Date.now()), 700);
   });
 </script>
 </body>

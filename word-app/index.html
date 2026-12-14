@@ -4,36 +4,83 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>拾词 · 背单词背句子</title>
-  <meta name="description" content="本地优先的背单词 / 背句子 PWA，支持间隔重复复习">
-  <meta name="theme-color" content="#f6f4ef">
+  <meta name="description" content="本地优先的背单词 / 背句子 PWA，支持间隔重复复习、拼句默写与学习统计">
+  <meta name="theme-color" content="#f5f5f7" id="metaThemeColor">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="stylesheet" href="css/style.css?v=9">
+  <script>
+    // 首屏无闪烁主题初始化
+    (function () {
+      try {
+        var t = localStorage.getItem('shici-theme') || 'system';
+        var dark = t === 'dark' || (t === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark) {
+          document.documentElement.setAttribute('data-theme', 'dark');
+          var m = document.getElementById('metaThemeColor');
+          if (m) m.setAttribute('content', '#000000');
+        }
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="css/style.css?v=10">
 </head>
 <body>
   <div id="app">
-    <!-- 侧边栏：单词本列表 -->
+    <!-- 侧边栏：导航与单词本列表 -->
     <aside id="sidebar">
       <div class="side-head">
-      <div class="logo">
-        <img src="icon.svg" alt="" class="logo-img">
-        <div class="logo-text">
-          <span class="logo-name">拾词</span>
-          <span class="logo-sub">背单词 · 背句子</span>
+        <div class="logo">
+          <img src="icon.svg" alt="" class="logo-img">
+          <div class="logo-text">
+            <span class="logo-name">拾词</span>
+            <span class="logo-sub">Words &amp; Sentences</span>
+          </div>
         </div>
+        <button class="icon-circle-btn" id="btnThemeQuick" title="切换外观主题" aria-label="切换外观主题">
+          <svg class="ic-sun" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>
+          </svg>
+          <svg class="ic-moon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+          </svg>
+        </button>
       </div>
-    </div>
-    <div class="books-label">单词本</div>
-    <div class="books" id="bookList"></div>
-    <button class="add-book" id="addBookBtn">＋ 新建单词本</button>
-    <div class="side-foot">
-      <button class="foot-btn" id="btnSettings">⚙ 设置</button>
-      <button class="foot-btn" id="btnBackup">⇅ 备份</button>
-      <div class="ver-badge">v9</div>
-    </div>
+
+      <nav class="side-nav" aria-label="视图导航">
+        <button class="nav-item" id="navStats">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 20V10M12 20V4M6 20v-6"/>
+          </svg>
+          <span>学习统计</span>
+        </button>
+      </nav>
+
+      <div class="books-label">单词本</div>
+      <div class="books" id="bookList"></div>
+      <button class="add-book" id="addBookBtn">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+        <span>新建单词本</span>
+      </button>
+
+      <div class="side-foot">
+        <button class="foot-btn" id="btnSettings">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/>
+          </svg>
+          <span>设置</span>
+        </button>
+        <button class="foot-btn" id="btnBackup">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <span>备份</span>
+          <span class="backup-dot" id="backupDot" hidden title="建议导出备份"></span>
+        </button>
+      </div>
+      <div class="ver-badge">v10</div>
     </aside>
     <div id="sideMask" hidden></div>
 
@@ -44,93 +91,203 @@
         <div class="empty-welcome">
           <div class="welcome-mark">词</div>
           <h1>欢迎来到拾词</h1>
-          <p>创建你的第一个单词本，开始积累与复习。<br>所有数据只保存在本设备浏览器中。</p>
-          <button class="btn primary big" id="welcomeAddBook">创建第一个单词本</button>
+          <p>专注英语单词与地道句子的间隔重复工具。<br>所有数据仅保存在你的本机浏览器，开箱即用。</p>
+          <div class="welcome-actions">
+            <button class="btn primary big" id="welcomeAddBook">新建第一个单词本</button>
+            <button class="btn ghost big" id="welcomeRestore">从备份恢复</button>
+          </div>
         </div>
       </section>
 
       <!-- 单词本详情 -->
       <section id="bookView" hidden>
         <header class="book-head">
-          <button class="icon-btn menu-btn" id="menuBtn" title="单词本列表">☰</button>
+          <button class="icon-btn menu-btn" id="menuBtn" title="单词本列表" aria-label="打开侧边栏">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
           <div class="book-title-wrap">
             <h1 id="bookTitle">单词本</h1>
             <span class="book-count" id="bookCount">0 个词条</span>
           </div>
           <div class="book-actions">
-            <button class="btn ghost" id="btnRename">重命名</button>
-            <button class="btn ghost danger-text" id="btnDeleteBook">删除本</button>
+            <button class="btn ghost sm" id="btnRename">重命名</button>
+            <button class="btn ghost sm danger-text" id="btnDeleteBook">删除本</button>
           </div>
         </header>
 
         <div class="stats-row" id="statsRow"></div>
 
+        <!-- 学习启动器 -->
         <div class="study-cta card-panel">
-          <div class="cta-left">
-            <div class="cta-title" id="ctaTitle">准备就绪</div>
-            <div class="cta-sub" id="ctaSub">到期复习与新词将一起出现</div>
-          </div>
-          <div class="cta-right">
-            <div class="direction-toggle" role="radiogroup" aria-label="学习方向">
-              <label><input type="radio" name="direction" value="en2zh" checked><span>英文背中文</span></label>
-              <label><input type="radio" name="direction" value="zh2en"><span>中文背英文</span></label>
+          <div class="cta-top">
+            <div class="cta-left">
+              <div class="cta-title" id="ctaTitle">准备就绪</div>
+              <div class="cta-sub" id="ctaSub">到期复习优先出现，循序渐进掌握</div>
             </div>
-            <button class="btn primary big" id="btnStudy">开始学习</button>
+            <button class="btn primary big cta-start" id="btnStudy">
+              <span>开始学习</span>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <div class="cta-controls">
+            <div class="ctrl-group">
+              <span class="ctrl-label">模式</span>
+              <div class="segmented" role="radiogroup" aria-label="学习模式" id="studyModeGroup">
+                <label><input type="radio" name="studyMode" value="card" checked><span>闪卡</span></label>
+                <label><input type="radio" name="studyMode" value="type"><span>默写</span></label>
+                <label><input type="radio" name="studyMode" value="scramble"><span>拼句</span></label>
+                <label><input type="radio" name="studyMode" value="listen"><span>盲听</span></label>
+              </div>
+            </div>
+            <div class="ctrl-group" id="directionGroup">
+              <span class="ctrl-label">方向</span>
+              <div class="segmented" role="radiogroup" aria-label="学习方向">
+                <label><input type="radio" name="direction" value="en2zh" checked><span>英 → 中</span></label>
+                <label><input type="radio" name="direction" value="zh2en"><span>中 → 英</span></label>
+              </div>
+            </div>
+            <div class="ctrl-group">
+              <span class="ctrl-label">范围</span>
+              <div class="segmented" role="radiogroup" aria-label="学习范围" id="studyScopeGroup">
+                <label><input type="radio" name="studyScope" value="smart" checked><span>智能</span></label>
+                <label><input type="radio" name="studyScope" value="review"><span>仅复习</span></label>
+                <label><input type="radio" name="studyScope" value="new"><span>仅新词</span></label>
+                <label><input type="radio" name="studyScope" value="wrong"><span>错词</span></label>
+              </div>
+            </div>
           </div>
         </div>
 
+        <!-- 词条列表 -->
         <div class="entries card-panel">
           <div class="entries-head">
             <div class="tabs" id="entryTabs">
               <button class="tab active" data-tab="all">全部</button>
               <button class="tab" data-tab="due">待复习</button>
+              <button class="tab" data-tab="new">新词</button>
+              <button class="tab" data-tab="plan">计划中</button>
+              <button class="tab" data-tab="cooldown">冷却中</button>
               <button class="tab" data-tab="mastered">已掌握</button>
             </div>
             <div class="entries-tools">
-              <input type="search" id="entrySearch" class="search-input" placeholder="搜索词条…">
-              <button class="btn ghost" id="btnDict">🔍 联网查词</button>
-              <button class="btn ghost" id="btnAdd">＋ 添加词条</button>
-              <button class="btn ghost" id="btnImport">批量导入</button>
+              <div class="search-wrap">
+                <svg class="search-ic" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                <input type="search" id="entrySearch" class="search-input" placeholder="搜索单词、释义、例句、备注…">
+              </div>
+              <select id="entrySort" class="sort-select" aria-label="排序方式">
+                <option value="newest">最新添加</option>
+                <option value="due">到期优先</option>
+                <option value="wrong">错题最多</option>
+                <option value="az">字母 A–Z</option>
+              </select>
+              <button class="btn ghost sm" id="btnDict">查词</button>
+              <button class="btn ghost sm" id="btnAdd">＋ 添加</button>
+              <button class="btn ghost sm" id="btnImport">导入</button>
+              <button class="btn ghost sm" id="btnEnrich" title="联网为缺失音标和例句的词条自动补全">补全例句</button>
+              <button class="btn ghost sm" id="btnBatchToggle">批量</button>
             </div>
           </div>
+
+          <div class="batch-bar" id="batchBar" hidden>
+            <label class="batch-check-all">
+              <input type="checkbox" id="batchSelectAll">
+              <span>全选当前</span>
+            </label>
+            <span class="batch-count" id="batchCount">已选 0 项</span>
+            <div class="batch-actions">
+              <button class="btn ghost sm" id="batchMove">移动到…</button>
+              <button class="btn ghost sm" id="batchReset">重置进度</button>
+              <button class="btn danger sm" id="batchDelete">删除</button>
+              <button class="btn ghost sm" id="batchDone">完成</button>
+            </div>
+          </div>
+
           <div class="entries-list" id="entriesList"></div>
         </div>
       </section>
 
+      <!-- 统计视图 -->
+      <section id="statsView" hidden>
+        <header class="book-head">
+          <button class="icon-btn menu-btn" id="statsMenuBtn" title="单词本列表" aria-label="打开侧边栏">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+          <div class="book-title-wrap">
+            <h1>学习统计</h1>
+            <span class="book-count" id="statsSubtitle">全部单词本 · 学习趋势与错题洞察</span>
+          </div>
+        </header>
+        <div id="statsContent"></div>
+      </section>
+
       <!-- 学习界面 -->
       <section id="studyView" hidden>
+        <div class="study-progress-bar"><div class="study-progress-fill" id="studyProgressFill"></div></div>
         <header class="study-top">
-          <button class="icon-btn" id="exitStudy">← 退出</button>
-          <div class="study-progress" id="studyProgress">0 / 0</div>
-          <button class="icon-btn" id="undoBtn" disabled>撤销</button>
+          <button class="icon-btn" id="exitStudy">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+            <span>返回</span>
+          </button>
+          <div class="study-center-meta">
+            <span class="study-progress" id="studyProgress">0 / 0</span>
+            <span class="study-mode-pill" id="studyModePill">闪卡</span>
+          </div>
+          <div class="study-top-right">
+            <button class="icon-btn" id="studyEditBtn" title="就地编辑当前词条 (E)">编辑</button>
+            <button class="icon-btn" id="undoBtn" disabled title="撤销上一次判定 (Ctrl+Z)">撤销</button>
+          </div>
         </header>
 
         <div class="study-stage">
           <div class="study-card" id="studyCard">
+            <div class="swipe-badge left" id="swipeLeftBadge">忘了</div>
+            <div class="swipe-badge right" id="swipeRightBadge">记得</div>
             <div class="card-status" id="cardStatus"></div>
             <div class="card-main" id="cardMain">
               <div class="card-text" id="cardText"></div>
-              <button class="speak-btn" id="speakBtn" title="朗读发音" aria-label="朗读发音">
-                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
-                </svg>
-              </button>
+              <div class="card-phonetic" id="frontPhonetic" hidden></div>
+              <div class="card-audio-row" id="cardAudioRow">
+                <button class="speak-btn" id="speakBtn" title="朗读发音 (R)" aria-label="朗读发音">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/>
+                  </svg>
+                </button>
+                <button class="slow-speak-btn" id="speakSlowBtn" title="0.75x 慢速跟读" aria-label="慢速朗读">0.75×</button>
+              </div>
+              <div class="practice-area" id="practiceArea" hidden></div>
             </div>
             <div class="card-back" id="cardBack" hidden>
               <div class="card-phonetic" id="cardPhonetic"></div>
               <div class="card-answer" id="cardAnswer"></div>
-              <div class="card-example" id="cardExample"></div>
+              <div class="card-example-wrap" id="cardExampleWrap" hidden>
+                <div class="card-example" id="cardExample"></div>
+                <button class="ex-speak-btn" id="speakExampleBtn" title="朗读例句" aria-label="朗读例句">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M11 5 6 9H3v6h3l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>
+                  </svg>
+                </button>
+              </div>
               <div class="card-note" id="cardNote"></div>
             </div>
-            <div class="card-hint" id="cardHint">点击卡片或按 空格键 翻开</div>
+            <div class="card-hint" id="cardHint">点击卡片或按空格键翻开</div>
           </div>
         </div>
 
         <div class="judge-row" id="judgeRow">
-          <button class="judge-btn fail" id="btnFail">Fail<span class="kbd">←</span></button>
-          <button class="judge-btn pass" id="btnPass">Pass<span class="kbd">→</span></button>
+          <button class="judge-btn again" id="btnAgain">
+            <span class="jb-top">忘了<span class="kbd">←</span></span>
+            <span class="jb-sub" id="subAgain">明天</span>
+          </button>
+          <button class="judge-btn hard" id="btnHard">
+            <span class="jb-top">模糊<span class="kbd">↓</span></span>
+            <span class="jb-sub" id="subHard">3 天后</span>
+          </button>
+          <button class="judge-btn good" id="btnGood">
+            <span class="jb-top">记得<span class="kbd">→</span></span>
+            <span class="jb-sub" id="subGood">7 天后</span>
+          </button>
         </div>
-        <div class="kbd-tips">空格 翻卡 · ← Fail · → Pass · Ctrl+Z 撤销</div>
+        <div class="kbd-tips">空格 翻卡 · ← 忘了 · ↓ 模糊 · → 记得 · R 朗读 · E 编辑 · Ctrl+Z 撤销</div>
       </section>
     </main>
   </div>
@@ -138,6 +295,6 @@
   <div id="modalRoot" hidden></div>
   <div id="toastRoot"></div>
 
-  <script src="js/app.js?v=9" type="module"></script>
+  <script src="js/app.js?v=10" type="module"></script>
 </body>
 </html>
